@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/wled-habitify
-ExecStart=/usr/bin/python3 wled_habitify.py
+ExecStart=/usr/bin/python3 -m wled_habitify
 Restart=always
 RestartSec=60
 

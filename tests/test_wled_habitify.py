@@ -1,8 +1,8 @@
 import datetime as dt
 import unittest
 
-from days import DONE, FUTURE, MISSED, OFF, TODAY, colors, pulse
-from wled_habitify import action, in_hours
+from wled_habitify.days import DONE, FUTURE, MISSED, OFF, TODAY, colors, pulse
+from wled_habitify.app import action, in_hours
 
 
 class Test(unittest.TestCase):

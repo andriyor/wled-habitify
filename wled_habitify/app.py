@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Show this month's days of one Habitify habit on a WLED lamp.
 
 Top LED (last index) = day 1, days go down the lamp. Done = green, past not done = red,
@@ -7,19 +6,21 @@ LEDs after the month = off.
 
 Runs until stopped: refreshes the lamp every REFRESH_MINUTES (default 15) inside LAMP_HOURS
 (e.g. 10-23) and switches it off once when the hours end, so a lamp turned on by hand at night
-stays on. Config from the environment or .env (see .env.example). Usage: python3 wled_habitify.py
+stays on. Config from the environment or .env in the repo root (see .env.example).
+Usage: python3 -m wled_habitify
 """
 import datetime as dt
 import os
 import sys
 import time
 
-import days
-import habitify
-import wled
+from . import days, habitify, wled
 
 
-def load_dotenv(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")):
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_dotenv(path=os.path.join(ROOT, ".env")):
     """KEY=value lines; real environment variables win."""
     if os.path.exists(path):
         for line in open(path, encoding="utf-8"):
@@ -91,6 +92,3 @@ def main():
             print(f"error: {e!r}", flush=True)
             time.sleep(max(until - time.time(), 0))
 
-
-if __name__ == "__main__":
-    main()

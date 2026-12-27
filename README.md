@@ -13,7 +13,7 @@ Top LED = day 1, days go down the lamp:
 
 ```sh
 cp .env.example .env   # fill in key, habit id, lamp host
-python3 wled_habitify.py
+python3 -m wled_habitify
 python3 -m unittest
 ```
 
@@ -36,12 +36,17 @@ journalctl --user -u wled-habitify -f
 
 ## files
 
-- `wled_habitify.py`: entry point: config, `LAMP_HOURS`, refresh loop, pulse
-- `habitify.py`: Habitify API v2 (habit, done days)
-- `wled.py`: lamp on/off, LED count, UDP frames
-- `days.py`: day colors and the pulse curve
-- `test_wled_habitify.py`: `python3 -m unittest`
-- `wled-habitify.service`: systemd user service
+```
+wled_habitify/
+  __main__.py     python3 -m wled_habitify
+  app.py          config, LAMP_HOURS, refresh loop, pulse
+  habitify.py     Habitify API v2: habit, done days
+  wled.py         lamp on/off, LED count, UDP frames
+  days.py         day colors and the pulse curve
+tests/            python3 -m unittest
+wled-habitify.service   systemd user service
+.env.example
+```
 
 ## technical decisions
 
