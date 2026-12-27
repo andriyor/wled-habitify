@@ -59,3 +59,13 @@ journalctl --user -u wled-habitify -f
 - **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
 - **Self-check, not a test framework**: `--test` asserts month length, colors, hour ranges (including ones past midnight) and the off-once decision.
+
+## todo
+
+- [ ] more than one habit: switch which one is shown (button on the lamp, or rotate through ids)
+- [ ] today not done: pulse amber, brighter in the evening, instead of a steady color
+- [ ] month grid layout (7 days × 6 weeks) for an LED matrix, not just one strip
+- [ ] colors and brightness in `.env` instead of constants in the code
+- [ ] leave the lamp alone when someone picked another scene in the WLED app during `LAMP_HOURS`
+- [ ] refresh right after marking a habit done (Habitify webhook, if the API gets one) instead of waiting up to 15 minutes
+- [ ] single binary (e.g. Go) for devices without Python
