@@ -14,7 +14,7 @@ Top LED = day 1, days go down the lamp:
 ```sh
 cp .env.example .env   # fill in key, habit id, lamp host
 python3 wled_habitify.py
-python3 wled_habitify.py --test
+python3 -m unittest
 ```
 
 Environment variables override `.env`.
@@ -25,28 +25,23 @@ The script runs until stopped. Inside `LAMP_HOURS` (e.g. `10-23`) it refreshes e
 `REFRESH_MINUTES`; when the hours end it switches the lamp off once, so turning it on by
 hand at night sticks until the next morning.
 
-systemd user service (`~/.config/systemd/user/wled-habitify.service`):
-
-```ini
-[Unit]
-Description=Habitify habit month on a WLED lamp
-After=network-online.target
-
-[Service]
-WorkingDirectory=%h/wled-habitify
-ExecStart=/usr/bin/python3 wled_habitify.py
-Restart=always
-RestartSec=60
-
-[Install]
-WantedBy=default.target
-```
+systemd user service, [`wled-habitify.service`](wled-habitify.service):
 
 ```sh
+cp wled-habitify.service ~/.config/systemd/user/
 systemctl --user enable --now wled-habitify
 loginctl enable-linger $USER   # keep it running without a login session
 journalctl --user -u wled-habitify -f
 ```
+
+## files
+
+- `wled_habitify.py`: entry point: config, `LAMP_HOURS`, refresh loop, pulse
+- `habitify.py`: Habitify API v2 (habit, done days)
+- `wled.py`: lamp on/off, LED count, UDP frames
+- `days.py`: day colors and the pulse curve
+- `test_wled_habitify.py`: `python3 -m unittest`
+- `wled-habitify.service`: systemd user service
 
 ## technical decisions
 
@@ -59,7 +54,7 @@ journalctl --user -u wled-habitify -f
 - **Reversed LED order**: on this lamp LED 0 is at the bottom, so the list is reversed to put day 1 on top.
 - **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
-- **Self-check, not a test framework**: `--test` asserts month length, colors, hour ranges (including ones past midnight) and the off-once decision.
+- **`unittest`, no test dependency**: `python3 -m unittest` checks month length, colors, hour ranges (including ones past midnight) and the off-once decision.
 
 ## todo
 

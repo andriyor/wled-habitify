@@ -1,0 +1,12 @@
+[Unit]
+Description=Habitify habit month on a WLED lamp
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/wled-habitify
+ExecStart=/usr/bin/python3 wled_habitify.py
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=default.target
