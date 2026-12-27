@@ -2,8 +2,8 @@
 """Show this month's days of one Habitify habit on a WLED lamp.
 
 Top LED (last index) = day 1, days go down the lamp. Done = green, past not done = red,
-today not done = amber,
-future days = dim white, LEDs after the month = off.
+today not done = pulsing amber
+(brighter in the evening), future days = dim white, LEDs after the month = off.
 
 Runs until stopped: refreshes the lamp every REFRESH_MINUTES (default 15) inside LAMP_HOURS
 (e.g. 10-23) and switches it off once when the hours end, so a lamp turned on by hand at night
@@ -11,6 +11,7 @@ stays on. Config from the environment or .env (see .env.example). Usage: python3
 """
 import datetime as dt
 import json
+import math
 import os
 import socket
 import sys
@@ -81,6 +82,20 @@ def colors(today, done, led_count):
     return (out + [OFF] * led_count)[:led_count]
 
 
+def pulse(color, seconds, hour):
+    """Breathing color, 2 s period: peak 40% by day, ramping to 100% from 17:00 to 22:00."""
+    peak = 0.4 + 0.6 * min(max((hour - 17) / 5, 0), 1)
+    level = peak * (0.15 + 0.85 * (0.5 - 0.5 * math.cos(math.pi * seconds)))
+    return "".join(f"{round(int(color[i:i + 2], 16) * level):02X}" for i in (0, 2, 4))
+
+
+def send(host, leds):
+    # JSON per-LED "i" is accepted but not shown on this lamp (0.13.3), so use UDP realtime:
+    # DRGB protocol, timeout 255 = keep until the lamp is changed another way (app, JSON API)
+    pkt = bytes([2, 255]) + b"".join(bytes.fromhex(c) for c in leds)
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(pkt, (host, 21324))
+
+
 def show(habit_id, host):
     habit = habitify(f"habits/{urllib.parse.quote(habit_id)}")["data"]
     name = habit["name"]
@@ -92,11 +107,23 @@ def show(habit_id, host):
     leds = colors(dt.date.today(), done_dates(habit["id"], goal), led_count)[::-1]
 
     wled_state(host, {"on": True})
-    # JSON per-LED "i" is accepted but not shown on this lamp (0.13.3), so use UDP realtime:
-    # DRGB protocol, timeout 255 = keep until the lamp is changed another way (app, JSON API)
-    pkt = bytes([2, 255]) + b"".join(bytes.fromhex(c) for c in leds)
-    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(pkt, (host, 21324))
+    send(host, leds)
     print(f"{name}: {leds.count(DONE)} done, {leds.count(MISSED)} missed", flush=True)
+    return leds
+
+
+def wait(host, leds, hours, until):
+    """Sleep until the next refresh; meanwhile pulse today's LED if it isn't done."""
+    if TODAY not in leds:
+        return time.sleep(max(until - time.time(), 0))
+    today, frame = leds.index(TODAY), list(leds)
+    while time.time() < until:
+        now = dt.datetime.now()
+        if not in_hours(hours, now.hour):
+            return
+        frame[today] = pulse(TODAY, time.time(), now.hour + now.minute / 60)
+        send(host, frame)
+        time.sleep(0.05)  # ~20 frames/s
 
 
 def main():
@@ -108,18 +135,20 @@ def main():
     hours, refresh = os.environ.get("LAMP_HOURS", ""), float(os.environ.get("REFRESH_MINUTES", "15"))
     switched_off = False
     while True:
+        until, leds = time.time() + refresh * 60, []
         try:
             todo = action(in_hours(hours, dt.datetime.now().hour), switched_off)
             if todo == "show":
-                show(habit_id, host)
+                leds = show(habit_id, host)
                 switched_off = False
             elif todo == "off":
                 wled_state(host, {"on": False})
                 switched_off = True
                 print("outside LAMP_HOURS: lamp off", flush=True)
+            wait(host, leds, hours, until)
         except Exception as e:  # network or API hiccup: log and retry next round
             print(f"error: {e!r}", flush=True)
-        time.sleep(refresh * 60)
+            time.sleep(max(until - time.time(), 0))
 
 
 if __name__ == "__main__":
@@ -130,6 +159,8 @@ if __name__ == "__main__":
         assert in_hours("", 3) and in_hours("10-23", 10) and not in_hours("10-23", 23)
         assert in_hours("22-7", 23) and in_hours("22-7", 6) and not in_hours("22-7", 12)
         assert action(True, True) == "show" and action(False, False) == "off" and action(False, True) is None
+        assert pulse(TODAY, 0, 12) == "0F0A00" and pulse(TODAY, 1, 12) == "664000"  # dim/peak by day
+        assert pulse(TODAY, 1, 22) == TODAY and pulse(TODAY, 1, 23) == TODAY  # full in the evening
         print("ok")
     else:
         main()

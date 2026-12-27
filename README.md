@@ -5,7 +5,7 @@ Shows this month's days of one [Habitify](https://www.habitify.me/) habit on a [
 Top LED = day 1, days go down the lamp:
 - green: done
 - red: missed
-- amber: today, not done yet
+- pulsing amber: today, not done yet (brighter in the evening)
 - dim white: future days
 - off: LEDs after the month's last day
 
@@ -55,6 +55,7 @@ journalctl --user -u wled-habitify -f
 - **Done days from `/v2/habits/{id}/logs`**: one paginated call gives every completed date. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
 - **Habit id, not name**: renaming a habit in Habitify doesn't break the config. Ids: `GET /v2/habits`.
 - **Colors over UDP realtime (DRGB, port 21324)**: on WLED 0.13.3 / ESP8266 the JSON per-LED command (`seg.i`) is accepted but nothing lights. UDP with timeout 255 keeps the colors until the lamp is changed from the WLED app or API, and draws over all segments, so the lamp's own segments stay untouched.
+- **Pulse drawn by the app**: UDP realtime shows still frames only, so while today isn't done the loop re-sends the frame ~20 times a second with today's LED breathing (2 s period, peak 40% by day, rising to 100% from 17:00 to 22:00). The ESP8266 handles that rate; other LEDs don't change.
 - **Reversed LED order**: on this lamp LED 0 is at the bottom, so the list is reversed to put day 1 on top.
 - **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
@@ -63,7 +64,7 @@ journalctl --user -u wled-habitify -f
 ## todo
 
 - [ ] more than one habit: switch which one is shown (button on the lamp, or rotate through ids)
-- [ ] today not done: pulse amber, brighter in the evening, instead of a steady color
+- [x] today not done: pulse amber, brighter in the evening, instead of a steady color
 - [ ] month grid layout (7 days × 6 weeks) for an LED matrix, not just one strip
 - [ ] colors and brightness in `.env` instead of constants in the code
 - [ ] leave the lamp alone when someone picked another scene in the WLED app during `LAMP_HOURS`
