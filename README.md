@@ -15,6 +15,7 @@ Top LED = day 1, days go down the lamp:
 cp .env.example .env   # fill in key, habit id, lamp host
 uv run wled-habitify
 uv run python -m unittest
+uv run mypy             # strict type check
 ```
 
 Environment variables override `.env`.
@@ -28,7 +29,7 @@ hand at night sticks until the next morning.
 systemd user service, [`wled-habitify.service`](wled-habitify.service):
 
 ```sh
-uv sync
+uv sync --no-dev
 cp wled-habitify.service ~/.config/systemd/user/   # expects uv in ~/.local/bin
 systemctl --user enable --now wled-habitify
 loginctl enable-linger $USER   # keep it running without a login session
@@ -45,7 +46,7 @@ wled_habitify/
   wled.py         lamp on/off, LED count, UDP frames
   days.py         day colors and the pulse curve
 tests/            uv run python -m unittest
-pyproject.toml, uv.lock   dependencies (requests)
+pyproject.toml, uv.lock   dependencies (requests; dev: mypy, types-requests)
 wled-habitify.service   systemd user service
 .env.example
 ```
@@ -61,6 +62,7 @@ wled-habitify.service   systemd user service
 - **Reversed LED order**: on this lamp LED 0 is at the bottom, so the list is reversed to put day 1 on top.
 - **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
+- **Typed, mypy strict**: every function is annotated; the Habitify fields the app reads are `TypedDict`s (`Habit`, `Goal`), raw JSON stays `Any` only inside `habitify.get`. mypy and `types-requests` are dev dependencies, so the Pi runs `--no-dev`.
 - **`unittest`, no test dependency (no pytest)**: `uv run python -m unittest` checks month length, colors, hour ranges (including ones past midnight) and the off-once decision.
 
 ## todo

@@ -13,6 +13,7 @@ import datetime as dt
 import os
 import sys
 import time
+from typing import Literal
 
 from . import days, habitify, wled
 
@@ -20,7 +21,7 @@ from . import days, habitify, wled
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def load_dotenv(path=os.path.join(ROOT, ".env")):
+def load_dotenv(path: str = os.path.join(ROOT, ".env")) -> None:
     """KEY=value lines; real environment variables win."""
     if os.path.exists(path):
         for line in open(path, encoding="utf-8"):
@@ -29,7 +30,7 @@ def load_dotenv(path=os.path.join(ROOT, ".env")):
                 os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
-def in_hours(spec, hour):
+def in_hours(spec: str, hour: int) -> bool:
     """'10-23' -> 10 <= hour < 23; '22-7' wraps past midnight; '' -> always."""
     if not spec:
         return True
@@ -37,12 +38,12 @@ def in_hours(spec, hour):
     return start <= hour < end if start < end else hour >= start or hour < end
 
 
-def action(inside, switched_off):
+def action(inside: bool, switched_off: bool) -> Literal["show", "off"] | None:
     """What to do this round: 'show' inside hours, 'off' once after they end, else None."""
     return "show" if inside else None if switched_off else "off"
 
 
-def show(habit_id, host):
+def show(habit_id: str, host: str) -> list[str]:
     habit = habitify.habit(habit_id)
     goal = next((g["value"] for g in habit["goals"] if g["isActive"]), 1)
     done = habitify.done_dates(habit["id"], goal)
@@ -54,7 +55,7 @@ def show(habit_id, host):
     return leds
 
 
-def wait(host, leds, hours, until):
+def wait(host: str, leds: list[str], hours: str, until: float) -> None:
     """Sleep until the next refresh; meanwhile pulse today's LED if it isn't done."""
     if days.TODAY not in leds:
         return time.sleep(max(until - time.time(), 0))
@@ -68,7 +69,7 @@ def wait(host, leds, hours, until):
         time.sleep(0.05)  # ~20 frames/s
 
 
-def main():
+def main() -> None:
     load_dotenv()
     missing = [k for k in ("HABITIFY_API_KEY", "HABITIFY_HABIT_ID", "WLED_HOST") if not os.environ.get(k)]
     if missing:
@@ -77,7 +78,7 @@ def main():
     hours, refresh = os.environ.get("LAMP_HOURS", ""), float(os.environ.get("REFRESH_MINUTES", "15"))
     switched_off = False
     while True:
-        until, leds = time.time() + refresh * 60, []
+        until, leds = time.time() + refresh * 60, list[str]()
         try:
             todo = action(in_hours(hours, dt.datetime.now().hour), switched_off)
             if todo == "show":

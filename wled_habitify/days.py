@@ -5,7 +5,7 @@ import math
 DONE, MISSED, TODAY, FUTURE, OFF = "00FF00", "FF0000", "FFA000", "202020", "000000"
 
 
-def colors(today, done, led_count):
+def colors(today: dt.date, done: set[str], led_count: int) -> list[str]:
     """One hex color per LED, day 1 first; LEDs after the month's last day are OFF."""
     first = today.replace(day=1)
     days = ((first + dt.timedelta(days=32)).replace(day=1) - first).days
@@ -17,7 +17,7 @@ def colors(today, done, led_count):
     return (out + [OFF] * led_count)[:led_count]
 
 
-def pulse(color, seconds, hour):
+def pulse(color: str, seconds: float, hour: float) -> str:
     """Breathing color, 2 s period: peak 40% by day, ramping to 100% from 17:00 to 22:00."""
     peak = 0.4 + 0.6 * min(max((hour - 17) / 5, 0), 1)
     level = peak * (0.15 + 0.85 * (0.5 - 0.5 * math.cos(math.pi * seconds)))
