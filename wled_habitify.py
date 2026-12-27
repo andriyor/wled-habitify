@@ -5,8 +5,8 @@ Top LED (last index) = day 1, days go down the lamp. Done = green, past not done
 today not done = amber,
 future days = dim white, LEDs after the month = off.
 
-Config: HABITIFY_API_KEY, HABITIFY_HABIT_ID, WLED_HOST from the environment or .env
-(see .env.example). Usage: python3 wled_habitify.py
+Config: HABITIFY_API_KEY, HABITIFY_HABIT_ID, WLED_HOST, optional LAMP_HOURS (e.g. 10-23:
+show from 10:00, lamp off from 23:00) from the environment or .env (see .env.example). Usage: python3 wled_habitify.py
 """
 import datetime as dt
 import json
@@ -49,6 +49,20 @@ def done_dates(habit_id, goal):
             return dates
 
 
+def in_hours(spec, hour):
+    """'10-23' -> 10 <= hour < 23; '22-7' wraps past midnight; '' -> always."""
+    if not spec:
+        return True
+    start, end = (int(h) for h in spec.split("-"))
+    return start <= hour < end if start < end else hour >= start or hour < end
+
+
+def wled_state(host, state):
+    req = urllib.request.Request(f"http://{host}/json/state", json.dumps(state).encode(),
+                                 {"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=10).read()
+
+
 def colors(today, done, led_count):
     first = today.replace(day=1)
     days = ((first + dt.timedelta(days=32)).replace(day=1) - first).days
@@ -66,6 +80,9 @@ def main():
     if missing:
         sys.exit(f"missing in environment or .env: {', '.join(missing)}")
     habit_id, host = os.environ["HABITIFY_HABIT_ID"], os.environ["WLED_HOST"]
+    if not in_hours(os.environ.get("LAMP_HOURS", ""), dt.datetime.now().hour):
+        wled_state(host, {"on": False})
+        return print("outside LAMP_HOURS: lamp off")
     habit = habitify(f"habits/{urllib.parse.quote(habit_id)}")["data"]
     name = habit["name"]
     goal = next((g["value"] for g in habit["goals"] if g["isActive"]), 1)
@@ -75,8 +92,7 @@ def main():
     # LED 0 is at the bottom of the lamp: reverse so day 1 is on the top LED
     leds = colors(dt.date.today(), done_dates(habit["id"], goal), led_count)[::-1]
 
-    req = urllib.request.Request(f"http://{host}/json/state", b'{"on":true}', {"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=10).read()
+    wled_state(host, {"on": True})
     # JSON per-LED "i" is accepted but not shown on this lamp (0.13.3), so use UDP realtime:
     # DRGB protocol, timeout 255 = keep until the lamp is changed another way (app, JSON API)
     pkt = bytes([2, 255]) + b"".join(bytes.fromhex(c) for c in leds)
@@ -89,6 +105,8 @@ if __name__ == "__main__":
         c = colors(dt.date(2026, 2, 10), {"2026-02-03", "2026-02-10"}, 30)
         assert c[2] == DONE and c[9] == DONE and c[0] == MISSED and c[10] == FUTURE
         assert len(c) == 30 and c[28:] == [OFF, OFF]  # Feb has 28 days
+        assert in_hours("", 3) and in_hours("10-23", 10) and not in_hours("10-23", 23)
+        assert in_hours("22-7", 23) and in_hours("22-7", 6) and not in_hours("22-7", 12)
         print("ok")
     else:
         main()

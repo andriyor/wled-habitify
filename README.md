@@ -19,6 +19,14 @@ python3 wled_habitify.py --test
 
 Environment variables override `.env`.
 
+## cron
+
+```
+*/15 * * * * cd $HOME/wled-habitify && python3 wled_habitify.py >> cron.log 2>&1
+```
+
+With `LAMP_HOURS=10-23` runs before 10:00 and from 23:00 switch the lamp off instead.
+
 - API key: Habitify app → Settings → API Credentials. Sent as `X-API-Key` to API v2.
 - Habit ids: `GET https://api.habitify.me/v2/habits`.
 - Colors go over WLED UDP realtime (DRGB, port 21324): the JSON per-LED `i` command didn't show on WLED 0.13.3 / ESP8266.
