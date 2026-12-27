@@ -41,7 +41,7 @@ journalctl --user -u wled-habitify -f
 ```
 wled_habitify/
   __main__.py     python -m wled_habitify
-  app.py          config, LAMP_HOURS, schedule jobs, pulse
+  app.py          config, LAMP_HOURS, refresh loop, pulse
   habitify.py     Habitify API v2: habit, done days
   wled.py         lamp on/off, LED count, UDP frames
   days.py         day colors and the pulse curve
@@ -53,17 +53,17 @@ wled-habitify.service   systemd user service
 
 ## technical decisions
 
-- **`requests`, `python-dotenv`, `schedule` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. `python-dotenv` reads `.env` (quotes, comments, `export`).
+- **`requests`, `python-dotenv` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. `python-dotenv` reads `.env` (quotes, comments, `export`). The schedule is a plain loop.
 - **Habitify API v2 with `X-API-Key`**: keys from the app (Settings → API Credentials) start with `hb_` and only work on v2; the legacy API wants `Authorization` and rejects them. Python's `urllib` default `User-Agent` got 403; `requests`' default works.
 - **Done days from `/v2/habits/{id}/logs`**: one paginated call gives every completed date. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
 - **Habit id, not name**: renaming a habit in Habitify doesn't break the config. Ids: `GET /v2/habits`.
 - **Colors over UDP realtime (DRGB, port 21324)**: on WLED 0.13.3 / ESP8266 the JSON per-LED command (`seg.i`) is accepted but nothing lights. UDP with timeout 255 keeps the colors until the lamp is changed from the WLED app or API, and draws over all segments, so the lamp's own segments stay untouched.
 - **Pulse drawn by the app**: UDP realtime shows still frames only, so while today isn't done the loop re-sends the frame ~20 times a second with today's LED breathing (2 s period, peak 40% by day, rising to 100% from 17:00 to 22:00). The ESP8266 handles that rate; other LEDs don't change.
 - **Reversed LED order**: on this lamp LED 0 is at the bottom, so the list is reversed to put day 1 on top.
-- **`schedule` jobs in one long-running process, not cron**: a refresh every `REFRESH_MINUTES` (skipped outside `LAMP_HOURS`), a refresh at the start hour and "lamp off" at the end hour, once a day. Cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. `schedule` over APScheduler: it runs inside the same loop that draws the pulse (`run_pending()` between frames), no threads. Jobs that fail (network, API) are logged and run again on their next turn; systemd restarts the process if it dies.
+- **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
 - **Typed, mypy strict**: every function is annotated; the Habitify fields the app reads are `TypedDict`s (`Habit`, `Goal`), raw JSON stays `Any` only inside `habitify.get`. mypy and `types-requests` are dev dependencies, so the Pi runs `--no-dev`.
-- **`unittest`, no test dependency (no pytest)**: `uv run python -m unittest` checks month length, colors, and hour ranges (including ones past midnight).
+- **`unittest`, no test dependency (no pytest)**: `uv run python -m unittest` checks month length, colors, hour ranges (including ones past midnight) and the off-once decision.
 
 ## todo
 
