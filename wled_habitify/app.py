@@ -62,7 +62,9 @@ def main() -> None:
     hours, refresh = os.environ.get("LAMP_HOURS", ""), float(os.environ.get("REFRESH_MINUTES", "15"))
     switched_off = False
     while True:
-        until = time.time() + refresh * 60
+        # end the round at the next full hour too, so LAMP_HOURS edges are on time
+        next_hour = dt.datetime.now().replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+        until = min(time.time() + refresh * 60, next_hour.timestamp())
         leds: list[str] = []
         try:
             todo = action(in_hours(hours, dt.datetime.now().hour), switched_off)
