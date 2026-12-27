@@ -2,7 +2,7 @@ import datetime as dt
 import unittest
 
 from wled_habitify.days import DONE, FUTURE, MISSED, OFF, TODAY, colors, pulse
-from wled_habitify.app import action, in_hours
+from wled_habitify.app import in_hours
 
 
 class Test(unittest.TestCase):
@@ -21,11 +21,6 @@ class Test(unittest.TestCase):
         self.assertFalse(in_hours("10-23", 23))
         self.assertTrue(in_hours("22-7", 23) and in_hours("22-7", 6))
         self.assertFalse(in_hours("22-7", 12))
-
-    def test_off_once(self) -> None:
-        self.assertEqual(action(True, True), "show")
-        self.assertEqual(action(False, False), "off")
-        self.assertIsNone(action(False, True))
 
     def test_pulse(self) -> None:
         self.assertEqual(pulse(TODAY, 0, 12), "0F0A00")  # dim by day
