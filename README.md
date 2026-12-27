@@ -41,9 +41,9 @@ journalctl --user -u wled-habitify -f
 ```
 wled_habitify/
   __main__.py     python -m wled_habitify
-  app.py          config, LAMP_HOURS, refresh loop, pulse
+  app.py          config, LAMP_HOURS, refresh loop
   habitify.py     Habitify API v2: habit, done days
-  wled.py         lamp on/off, LED count, UDP frames
+  wled.py         lamp on/off, LED count, UDP frames (reversed: LED 0 is at the bottom)
   days.py         day colors and the pulse curve
 tests/            uv run python -m unittest
 pyproject.toml, uv.lock   dependencies (requests, python-dotenv; dev: mypy, types-requests)
@@ -55,7 +55,7 @@ wled-habitify.service   systemd user service
 
 - **`requests`, `python-dotenv` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. `python-dotenv` reads `.env` (quotes, comments, `export`). The schedule is a plain loop.
 - **Habitify API v2 with `X-API-Key`**: keys from the app (Settings → API Credentials) start with `hb_` and only work on v2; the legacy API wants `Authorization` and rejects them. Python's `urllib` default `User-Agent` got 403; `requests`' default works.
-- **Done days from `/v2/habits/{id}/logs`**: one paginated call gives every completed date. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
+- **Done days from `/v2/habits/{id}/logs`**: it has no date filter and returns at most 100 logs per page, newest first, so paging stops at the first log before this month: usually one request. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
 - **Habit id, not name**: renaming a habit in Habitify doesn't break the config. Ids: `GET /v2/habits`.
 - **Colors over UDP realtime (DRGB, port 21324)**: on WLED 0.13.3 / ESP8266 the JSON per-LED command (`seg.i`) is accepted but nothing lights. UDP with timeout 255 keeps the colors until the lamp is changed from the WLED app or API, and draws over all segments, so the lamp's own segments stay untouched.
 - **Pulse drawn by the app**: UDP realtime shows still frames only, so while today isn't done the loop re-sends the frame ~20 times a second with today's LED breathing (2 s period, peak 40% by day, rising to 100% from 17:00 to 22:00). The ESP8266 handles that rate; other LEDs don't change.

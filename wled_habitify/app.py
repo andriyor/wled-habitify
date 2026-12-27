@@ -1,13 +1,6 @@
-"""Show this month's days of one Habitify habit on a WLED lamp.
+"""Refresh loop: show the habit's month inside LAMP_HOURS, switch the lamp off once after.
 
-Top LED (last index) = day 1, days go down the lamp. Done = green, past not done = red,
-today not done = pulsing amber (brighter in the evening), future days = dim white,
-LEDs after the month = off.
-
-Runs until stopped: refreshes the lamp every REFRESH_MINUTES (default 15) inside LAMP_HOURS
-(e.g. 10-23) and switches it off once when the hours end, so a lamp turned on by hand at night
-stays on. Config from the environment or .env in the repo root (see .env.example).
-Usage: uv run wled-habitify
+Usage: uv run wled-habitify (config: .env, see .env.example and README)
 """
 import datetime as dt
 import os
@@ -37,11 +30,8 @@ def action(inside: bool, switched_off: bool) -> Literal["show", "off"] | None:
 
 
 def show(habit_id: str, host: str) -> list[str]:
-    habit = habitify.habit(habit_id)
-    goal = next((g["value"] for g in habit["goals"] if g["isActive"]), 1)
-    done = habitify.done_dates(habit["id"], goal)
-    # LED 0 is at the bottom of the lamp: reverse so day 1 is on the top LED
-    leds = days.colors(dt.date.today(), done, wled.led_count(host))[::-1]
+    habit, today = habitify.habit(habit_id), dt.date.today()
+    leds = days.colors(today, habitify.done_dates(habit, today.replace(day=1)), wled.led_count(host))
     wled.state(host, {"on": True})
     wled.send(host, leds)
     print(f"{habit['name']}: {leds.count(days.DONE)} done, {leds.count(days.MISSED)} missed", flush=True)
@@ -51,7 +41,8 @@ def show(habit_id: str, host: str) -> list[str]:
 def wait(host: str, leds: list[str], hours: str, until: float) -> None:
     """Sleep until the next refresh; meanwhile pulse today's LED if it isn't done."""
     if days.TODAY not in leds:
-        return time.sleep(max(until - time.time(), 0))
+        time.sleep(max(until - time.time(), 0))
+        return
     today, frame = leds.index(days.TODAY), list(leds)
     while time.time() < until:
         now = dt.datetime.now()
@@ -71,7 +62,8 @@ def main() -> None:
     hours, refresh = os.environ.get("LAMP_HOURS", ""), float(os.environ.get("REFRESH_MINUTES", "15"))
     switched_off = False
     while True:
-        until, leds = time.time() + refresh * 60, list[str]()
+        until = time.time() + refresh * 60
+        leds: list[str] = []
         try:
             todo = action(in_hours(hours, dt.datetime.now().hour), switched_off)
             if todo == "show":
