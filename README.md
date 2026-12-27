@@ -13,8 +13,8 @@ Top LED = day 1, days go down the lamp:
 
 ```sh
 cp .env.example .env   # fill in key, habit id, lamp host
-python3 -m wled_habitify
-python3 -m unittest
+uv run wled-habitify
+uv run python -m unittest
 ```
 
 Environment variables override `.env`.
@@ -28,7 +28,8 @@ hand at night sticks until the next morning.
 systemd user service, [`wled-habitify.service`](wled-habitify.service):
 
 ```sh
-cp wled-habitify.service ~/.config/systemd/user/
+uv sync
+cp wled-habitify.service ~/.config/systemd/user/   # expects uv in ~/.local/bin
 systemctl --user enable --now wled-habitify
 loginctl enable-linger $USER   # keep it running without a login session
 journalctl --user -u wled-habitify -f
@@ -38,20 +39,21 @@ journalctl --user -u wled-habitify -f
 
 ```
 wled_habitify/
-  __main__.py     python3 -m wled_habitify
+  __main__.py     python -m wled_habitify
   app.py          config, LAMP_HOURS, refresh loop, pulse
   habitify.py     Habitify API v2: habit, done days
   wled.py         lamp on/off, LED count, UDP frames
   days.py         day colors and the pulse curve
-tests/            python3 -m unittest
+tests/            uv run python -m unittest
+pyproject.toml, uv.lock   dependencies (requests)
 wled-habitify.service   systemd user service
 .env.example
 ```
 
 ## technical decisions
 
-- **Python standard library only**: no `requests`, `python-dotenv` or scheduler library. A few HTTP calls, a 6-line `.env` reader and a `sleep` loop don't need them, and the Pi runs it with plain `python3`: no pip, no virtualenv, nothing to update.
-- **Habitify API v2 with `X-API-Key`**: keys from the app (Settings → API Credentials) start with `hb_` and only work on v2; the legacy API wants `Authorization` and rejects them. Python's default `User-Agent` gets 403, so requests send a plain one.
+- **`requests` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. Everything else is the standard library: the `.env` reader and the schedule are a few lines each.
+- **Habitify API v2 with `X-API-Key`**: keys from the app (Settings → API Credentials) start with `hb_` and only work on v2; the legacy API wants `Authorization` and rejects them. Python's `urllib` default `User-Agent` got 403; `requests`' default works.
 - **Done days from `/v2/habits/{id}/logs`**: one paginated call gives every completed date. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
 - **Habit id, not name**: renaming a habit in Habitify doesn't break the config. Ids: `GET /v2/habits`.
 - **Colors over UDP realtime (DRGB, port 21324)**: on WLED 0.13.3 / ESP8266 the JSON per-LED command (`seg.i`) is accepted but nothing lights. UDP with timeout 255 keeps the colors until the lamp is changed from the WLED app or API, and draws over all segments, so the lamp's own segments stay untouched.
@@ -59,7 +61,7 @@ wled-habitify.service   systemd user service
 - **Reversed LED order**: on this lamp LED 0 is at the bottom, so the list is reversed to put day 1 on top.
 - **Long-running loop, not cron**: the app owns the schedule. It refreshes inside `LAMP_HOURS` and switches the lamp off once when they end; cron sending "off" every run would turn the lamp off again within 15 minutes after you switch it on at night. Network or API errors are logged and retried next round; systemd restarts the process if it dies.
 - **Config in `.env`, environment wins**: secrets and lamp address stay out of git; `.env.example` lists the keys.
-- **`unittest`, no test dependency**: `python3 -m unittest` checks month length, colors, hour ranges (including ones past midnight) and the off-once decision.
+- **`unittest`, no test dependency (no pytest)**: `uv run python -m unittest` checks month length, colors, hour ranges (including ones past midnight) and the off-once decision.
 
 ## todo
 
@@ -69,4 +71,4 @@ wled-habitify.service   systemd user service
 - [ ] colors and brightness in `.env` instead of constants in the code
 - [ ] leave the lamp alone when someone picked another scene in the WLED app during `LAMP_HOURS`
 - [ ] refresh right after marking a habit done (Habitify webhook, if the API gets one) instead of waiting up to 15 minutes
-- [ ] single binary (e.g. Go) for devices without Python
+- [ ] single binary (e.g. Go) for devices without Python and uv

@@ -7,7 +7,7 @@ LEDs after the month = off.
 Runs until stopped: refreshes the lamp every REFRESH_MINUTES (default 15) inside LAMP_HOURS
 (e.g. 10-23) and switches it off once when the hours end, so a lamp turned on by hand at night
 stays on. Config from the environment or .env in the repo root (see .env.example).
-Usage: python3 -m wled_habitify
+Usage: uv run wled-habitify
 """
 import datetime as dt
 import os

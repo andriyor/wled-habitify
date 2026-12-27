@@ -1,18 +1,24 @@
 """WLED lamp: on/off over the JSON API, LED colors over UDP realtime."""
-import json
 import socket
-import urllib.request
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
+
+# the ESP8266 now and then drops a connection: retry instead of waiting for the next round
+# (POST too: switching on/off is idempotent)
+http = requests.Session()
+http.mount("http://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=0.5, allowed_methods=None)))
 
 
 def state(host, state):
-    req = urllib.request.Request(f"http://{host}/json/state", json.dumps(state).encode(),
-                                 {"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=10).read()
+    http.post(f"http://{host}/json/state", json=state, timeout=10).raise_for_status()
 
 
 def led_count(host):
-    with urllib.request.urlopen(f"http://{host}/json/info", timeout=10) as r:
-        return json.load(r)["leds"]["count"]
+    r = http.get(f"http://{host}/json/info", timeout=10)
+    r.raise_for_status()
+    return r.json()["leds"]["count"]
 
 
 def send(host, leds):
