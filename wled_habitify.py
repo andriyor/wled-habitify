@@ -5,14 +5,16 @@ Top LED (last index) = day 1, days go down the lamp. Done = green, past not done
 today not done = amber,
 future days = dim white, LEDs after the month = off.
 
-Config: HABITIFY_API_KEY, HABITIFY_HABIT_ID, WLED_HOST, optional LAMP_HOURS (e.g. 10-23:
-show from 10:00, lamp off from 23:00) from the environment or .env (see .env.example). Usage: python3 wled_habitify.py
+Runs until stopped: refreshes the lamp every REFRESH_MINUTES (default 15) inside LAMP_HOURS
+(e.g. 10-23) and switches it off once when the hours end, so a lamp turned on by hand at night
+stays on. Config from the environment or .env (see .env.example). Usage: python3 wled_habitify.py
 """
 import datetime as dt
 import json
 import os
 import socket
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -57,6 +59,11 @@ def in_hours(spec, hour):
     return start <= hour < end if start < end else hour >= start or hour < end
 
 
+def action(inside, switched_off):
+    """What to do this round: 'show' inside hours, 'off' once after they end, else None."""
+    return "show" if inside else None if switched_off else "off"
+
+
 def wled_state(host, state):
     req = urllib.request.Request(f"http://{host}/json/state", json.dumps(state).encode(),
                                  {"Content-Type": "application/json"})
@@ -74,15 +81,7 @@ def colors(today, done, led_count):
     return (out + [OFF] * led_count)[:led_count]
 
 
-def main():
-    load_dotenv()
-    missing = [k for k in ("HABITIFY_API_KEY", "HABITIFY_HABIT_ID", "WLED_HOST") if not os.environ.get(k)]
-    if missing:
-        sys.exit(f"missing in environment or .env: {', '.join(missing)}")
-    habit_id, host = os.environ["HABITIFY_HABIT_ID"], os.environ["WLED_HOST"]
-    if not in_hours(os.environ.get("LAMP_HOURS", ""), dt.datetime.now().hour):
-        wled_state(host, {"on": False})
-        return print("outside LAMP_HOURS: lamp off")
+def show(habit_id, host):
     habit = habitify(f"habits/{urllib.parse.quote(habit_id)}")["data"]
     name = habit["name"]
     goal = next((g["value"] for g in habit["goals"] if g["isActive"]), 1)
@@ -97,7 +96,30 @@ def main():
     # DRGB protocol, timeout 255 = keep until the lamp is changed another way (app, JSON API)
     pkt = bytes([2, 255]) + b"".join(bytes.fromhex(c) for c in leds)
     socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(pkt, (host, 21324))
-    print(f"{name}: {leds.count(DONE)} done, {leds.count(MISSED)} missed")
+    print(f"{name}: {leds.count(DONE)} done, {leds.count(MISSED)} missed", flush=True)
+
+
+def main():
+    load_dotenv()
+    missing = [k for k in ("HABITIFY_API_KEY", "HABITIFY_HABIT_ID", "WLED_HOST") if not os.environ.get(k)]
+    if missing:
+        sys.exit(f"missing in environment or .env: {', '.join(missing)}")
+    habit_id, host = os.environ["HABITIFY_HABIT_ID"], os.environ["WLED_HOST"]
+    hours, refresh = os.environ.get("LAMP_HOURS", ""), float(os.environ.get("REFRESH_MINUTES", "15"))
+    switched_off = False
+    while True:
+        try:
+            todo = action(in_hours(hours, dt.datetime.now().hour), switched_off)
+            if todo == "show":
+                show(habit_id, host)
+                switched_off = False
+            elif todo == "off":
+                wled_state(host, {"on": False})
+                switched_off = True
+                print("outside LAMP_HOURS: lamp off", flush=True)
+        except Exception as e:  # network or API hiccup: log and retry next round
+            print(f"error: {e!r}", flush=True)
+        time.sleep(refresh * 60)
 
 
 if __name__ == "__main__":
@@ -107,6 +129,7 @@ if __name__ == "__main__":
         assert len(c) == 30 and c[28:] == [OFF, OFF]  # Feb has 28 days
         assert in_hours("", 3) and in_hours("10-23", 10) and not in_hours("10-23", 23)
         assert in_hours("22-7", 23) and in_hours("22-7", 6) and not in_hours("22-7", 12)
+        assert action(True, True) == "show" and action(False, False) == "off" and action(False, True) is None
         print("ok")
     else:
         main()
