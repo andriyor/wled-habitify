@@ -15,19 +15,12 @@ import sys
 import time
 from typing import Literal
 
+from dotenv import load_dotenv
+
 from . import days, habitify, wled
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_dotenv(path: str = os.path.join(ROOT, ".env")) -> None:
-    """KEY=value lines; real environment variables win."""
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            key, sep, value = line.strip().partition("=")
-            if sep and not key.startswith("#"):
-                os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
 def in_hours(spec: str, hour: int) -> bool:
@@ -70,7 +63,7 @@ def wait(host: str, leds: list[str], hours: str, until: float) -> None:
 
 
 def main() -> None:
-    load_dotenv()
+    load_dotenv(os.path.join(ROOT, ".env"))  # real environment variables win (override=False)
     missing = [k for k in ("HABITIFY_API_KEY", "HABITIFY_HABIT_ID", "WLED_HOST") if not os.environ.get(k)]
     if missing:
         sys.exit(f"missing in environment or .env: {', '.join(missing)}")

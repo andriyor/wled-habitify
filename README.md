@@ -46,14 +46,14 @@ wled_habitify/
   wled.py         lamp on/off, LED count, UDP frames
   days.py         day colors and the pulse curve
 tests/            uv run python -m unittest
-pyproject.toml, uv.lock   dependencies (requests; dev: mypy, types-requests)
+pyproject.toml, uv.lock   dependencies (requests, python-dotenv; dev: mypy, types-requests)
 wled-habitify.service   systemd user service
 .env.example
 ```
 
 ## technical decisions
 
-- **`requests` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. Everything else is the standard library: the `.env` reader and the schedule are a few lines each.
+- **`requests`, `python-dotenv` + uv**: `requests` for HTTP (retries on the lamp: the ESP8266 now and then drops a connection), uv for the virtualenv and the lockfile, so the Pi runs exactly the locked versions with `uv run --frozen`. `python-dotenv` reads `.env` (quotes, comments, `export`). The schedule is a plain loop.
 - **Habitify API v2 with `X-API-Key`**: keys from the app (Settings → API Credentials) start with `hb_` and only work on v2; the legacy API wants `Authorization` and rejects them. Python's `urllib` default `User-Agent` got 403; `requests`' default works.
 - **Done days from `/v2/habits/{id}/logs`**: one paginated call gives every completed date. The journal endpoint (`/v2/habits/journal?date=`) answers one day per call, and returns `inprogress`, not missed, for past days that weren't done. A day counts as done when a log's value reaches the active goal.
 - **Habit id, not name**: renaming a habit in Habitify doesn't break the config. Ids: `GET /v2/habits`.
